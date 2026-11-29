@@ -33,7 +33,6 @@ function Menu() {
         );
         setCategories(catRes.data.data);
         setSelectCategory(catRes.data.data[0]?._id.toString());
-        console.log(catRes.data.data);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -52,7 +51,6 @@ function Menu() {
           `${API_URL}/menu-items/public/${restaurantId}?categoryId=${selectCategory}`,
         );
         setMenuItems(menuRes.data.data);
-        console.log(menuRes.data);
       } catch (err) {
         setError(err.response?.data?.message || err.message);
       }
