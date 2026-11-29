@@ -1,25 +1,26 @@
-import { useParams } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import {
-  Clock3,
-  CircleCheck,
-  ChefHat,
-  BellRing,
   BadgeCheck,
-  Circle,
+  BellRing,
+  ChefHat,
+  CircleCheck,
+  Clock3,
+  WifiOff,
 } from "lucide-react";
-import { createSocket } from "../../utils/socket.js";
 import { API_URL } from "../../utils/config.js";
+import EmptyState from "../../components/EmptyState.jsx";
+import { useToast } from "../../components/ToastProvider.jsx";
+import { getErrorMessage } from "../../utils/errors.js";
+import { createSocket } from "../../utils/socket.js";
 
-const API = API_URL;;
-
-const statuses = [
-  { key: "pending", label: "Pending", icon: <Clock3 size={20} /> },
-  { key: "confirmed", label: "Confirmed", icon: <CircleCheck size={20} /> },
-  { key: "preparing", label: "Preparing", icon: <ChefHat size={20} /> },
-  { key: "ready", label: "Ready", icon: <BellRing size={20} /> },
-  { key: "served", label: "Served", icon: <BadgeCheck size={20} /> },
+const STATUSES = [
+  { key: "pending", label: "Order placed", hint: "Waiting for the kitchen to confirm", icon: <Clock3 size={18} /> },
+  { key: "confirmed", label: "Confirmed", hint: "The kitchen has accepted your order", icon: <CircleCheck size={18} /> },
+  { key: "preparing", label: "Preparing", hint: "Your food is being cooked", icon: <ChefHat size={18} /> },
+  { key: "ready", label: "Ready", hint: "Your order is ready", icon: <BellRing size={18} /> },
+  { key: "served", label: "Served", hint: "Enjoy your meal!", icon: <BadgeCheck size={18} /> },
 ];
 
 const loadRazorpayScript = () =>
@@ -34,6 +35,8 @@ const loadRazorpayScript = () =>
 
 function OrderTracking() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -41,47 +44,46 @@ function OrderTracking() {
 
   const fetchOrder = useCallback(async () => {
     try {
-      const res = await axios.get(`${API}/orders/${id}`);
+      const res = await axios.get(`${API_URL}/orders/${id}`);
       setOrder(res.data.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, [id]);
 
+  useEffect(() => {
+    fetchOrder();
+    const interval = setInterval(fetchOrder, 30000);
+    return () => clearInterval(interval);
+  }, [fetchOrder]);
 
   useEffect(() => {
-  fetchOrder();
-  const interval = setInterval(fetchOrder, 30000);
-  return () => clearInterval(interval);
-}, [fetchOrder]);
-
-useEffect(() => {
-  const socket = createSocket();
-  socket.on("connect", () => {
-    socket.emit("order:join", id);
-    fetchOrder();
-  });
-  socket.on("order:updated", fetchOrder);
-  return () => socket.disconnect();
-}, [id, fetchOrder]);
+    const socket = createSocket();
+    socket.on("connect", () => {
+      socket.emit("order:join", id);
+      fetchOrder();
+    });
+    socket.on("order:updated", fetchOrder);
+    return () => socket.disconnect();
+  }, [id, fetchOrder]);
 
   const payNow = async () => {
     setPaying(true);
     try {
       const loaded = await loadRazorpayScript();
       if (!loaded) {
-        alert("Could not load the payment window. Check your internet.");
+        toast.error("Could not load the payment window. Check your internet.");
         return;
       }
-      const res = await axios.post(`${API}/payments/create`, {
+      const res = await axios.post(`${API_URL}/payments/create`, {
         orderId: order._id,
       });
       const { razorpayOrderId, amount, currency, key } = res.data.data;
 
-      const options = {
+      const rzp = new window.Razorpay({
         key,
         amount,
         currency,
@@ -90,85 +92,152 @@ useEffect(() => {
         order_id: razorpayOrderId,
         handler: async (response) => {
           try {
-            await axios.post(`${API}/payments/verify`, {
+            await axios.post(`${API_URL}/payments/verify`, {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               orderId: order._id,
             });
+            toast.success("Payment successful");
             await fetchOrder();
           } catch (err) {
-            alert(err.response?.data?.message || err.message);
+            toast.error(getErrorMessage(err));
           }
         },
         prefill: { name: order.customerName || "" },
-        theme: { color: "#FF6B35" },
-      };
-      const rzp = new window.Razorpay(options);
+        theme: { color: "#0f172a" },
+      });
       rzp.on("payment.failed", (resp) => {
-        alert(resp.error?.description || "Payment failed");
+        toast.error(resp.error?.description || "Payment failed");
       });
       rzp.open();
     } catch (err) {
-      alert(err.response?.data?.message || err.message);
+      toast.error(getErrorMessage(err));
     } finally {
       setPaying(false);
     }
   };
 
-  if (loading) return <div className="p-4 text-white">Loading...</div>;
-  if (error) return <div className="p-4 text-red-400">{error}</div>;
+  if (!order && loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg text-muted">
+        Loading your order...
+      </div>
+    );
+  }
 
-  const currentIndex = statuses.findIndex((s) => s.key === order.status);
+  if (!order) {
+    return (
+      <div className="min-h-screen bg-bg p-4 pt-16">
+        <EmptyState
+          icon={<WifiOff size={28} />}
+          title="We couldn't load this order"
+          message={error}
+          actionLabel="Try again"
+          onAction={fetchOrder}
+        />
+      </div>
+    );
+  }
+
+  const currentIndex = STATUSES.findIndex((s) => s.key === order.status);
   const isPaid = order.paymentStatus === "paid";
+  const cancelled = order.status === "cancelled";
 
   return (
-    <div className="min-h-screen p-4 text-white" style={{ backgroundColor: "#1A1A2E" }}>
-      <h2 className="text-2xl font-bold">Order #{order._id.slice(-6)}</h2>
-      <p className="text-gray-400">Table {order.tableNumber}</p>
+    <div className="min-h-screen bg-bg font-sans text-ink">
+      <div className="mx-auto w-full max-w-md px-4 pb-10 pt-8">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+          Table {order.tableNumber}
+        </p>
+        <h1 className="text-2xl font-extrabold">Order #{order._id.slice(-6)}</h1>
 
-      <div className="mt-6 space-y-4">
-        {statuses.map((status, index) => (
-          <div
-            key={status.key}
-            className="flex items-center gap-3"
-            style={{ color: index <= currentIndex ? "#FF6B35" : "#6B7280" }}
-          >
-            {index <= currentIndex ? status.icon : <Circle size={20} />}
-            <span className="font-semibold">{status.label}</span>
+        {cancelled ? (
+          <div className="mt-6 rounded-card bg-card p-5 text-center ring-1 ring-line">
+            <p className="font-bold text-bad">This order was cancelled</p>
+            <p className="mt-1 text-sm text-muted">Please speak to the staff.</p>
           </div>
-        ))}
-      </div>
-
-      <div className="mt-8 rounded-lg p-4 max-w-sm" style={{ backgroundColor: "#16213E" }}>
-        <ul className="space-y-1 text-sm">
-          {order.items.map((item, i) => (
-            <li key={i}>
-              {item.menuItemId?.name || item.name} x {item.quantity}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 font-bold" style={{ color: "#FF6B35" }}>
-          Total: {"\u20B9"}
-          {order.totalAmount}
-        </p>
-        <p
-          className="mt-1 text-sm font-semibold"
-          style={{ color: isPaid ? "#16A34A" : "#EAB308" }}
-        >
-          {isPaid ? "Payment: Paid" : "Payment: Unpaid"}
-        </p>
-
-        {!isPaid && order.status !== "cancelled" && (
-          <button
-            onClick={payNow}
-            disabled={paying}
-            className="mt-4 w-full py-2 rounded font-semibold disabled:opacity-60"
-            style={{ backgroundColor: "#FF6B35" }}
-          >
-            {paying ? "Please wait..." : "Pay now"}
-          </button>
+        ) : (
+          <ol className="mt-6">
+            {STATUSES.map((s, i) => {
+              const reached = i <= currentIndex;
+              const current = i === currentIndex;
+              return (
+                <li key={s.key} className="relative flex gap-4 pb-6 last:pb-0">
+                  {i < STATUSES.length - 1 && (
+                    <span
+                      className={`absolute bottom-0 left-[19px] top-10 w-0.5 ${
+                        i < currentIndex ? "bg-brand" : "bg-line"
+                      }`}
+                    />
+                  )}
+                  <span
+                    className={`z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      reached
+                        ? "bg-brand text-white"
+                        : "bg-card text-muted ring-1 ring-line"
+                    }`}
+                  >
+                    {s.icon}
+                  </span>
+                  <div className="pt-2">
+                    <p className={`font-semibold ${reached ? "text-ink" : "text-muted"}`}>
+                      {s.label}
+                    </p>
+                    {current && <p className="text-sm text-muted">{s.hint}</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
         )}
+
+        <div className="mt-8 rounded-card bg-card p-5 shadow-sm ring-1 ring-line">
+          <ul className="space-y-2 text-sm">
+            {order.items.map((item, i) => (
+              <li key={i} className="flex justify-between gap-3">
+                <span>
+                  {item.menuItemId?.name || item.name} × {item.quantity}
+                </span>
+                <span className="font-semibold">
+                  ₹{Number(item.price) * item.quantity}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
+            <span className="font-bold">Total</span>
+            <span className="text-xl font-extrabold">₹{order.totalAmount}</span>
+          </div>
+          <div className="mt-3">
+            <span
+              className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                isPaid ? "bg-ok/10 text-ok" : "bg-warn/20 text-ink"
+              }`}
+            >
+              {isPaid ? "Paid" : "Payment pending"}
+            </span>
+          </div>
+
+          {!isPaid && !cancelled && (
+            <button
+              onClick={payNow}
+              disabled={paying}
+              className="mt-4 w-full rounded-full bg-brand py-4 font-bold text-white disabled:opacity-60"
+            >
+              {paying ? "Please wait..." : `Pay now • ₹${order.totalAmount}`}
+            </button>
+          )}
+        </div>
+
+        <button
+          onClick={() =>
+            navigate(`/menu?token=${localStorage.getItem("qrToken") || ""}`)
+          }
+          className="mt-4 w-full rounded-full bg-card py-3 text-sm font-semibold ring-1 ring-line"
+        >
+          Back to menu
+        </button>
       </div>
     </div>
   );

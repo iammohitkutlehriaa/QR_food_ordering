@@ -1,40 +1,64 @@
-import { useSearchParams, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
-import { ShoppingCart, Leaf, Drumstick } from "lucide-react";
+import {
+  Hash,
+  Plus,
+  QrCode,
+  Search,
+  ShoppingBag,
+  UtensilsCrossed,
+} from "lucide-react";
 import { API_URL } from "../../utils/config.js";
+import EmptyState from "../../components/EmptyState.jsx";
+import VegMark from "../../components/VegMark.jsx";
+import { useToast } from "../../components/ToastProvider.jsx";
+import { getErrorMessage } from "../../utils/errors.js";
+
+const readCart = () => {
+  try {
+    return JSON.parse(localStorage.getItem("cart") || "[]");
+  } catch {
+    return [];
+  }
+};
 
 function Menu() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const qrToken = searchParams.get("token");
+
   const [tableData, setTableData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [selectCategory, setSelectCategory] = useState(null);
+  const [selectCategory, setSelectCategory] = useState("all");
   const [menuItems, setMenuItems] = useState([]);
-  const [cartItems, setCartItems] = useState(
-    JSON.parse(localStorage.getItem("cart") || "[]"),
-  );
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [cartItems, setCartItems] = useState(readCart);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
     const fetchTable = async () => {
+      if (!qrToken) {
+        setError("Missing table token");
+        setLoading(false);
+        return;
+      }
       try {
-        const tableRes = await axios.get(
-          `${API_URL}/tables/verify/${qrToken}`,
-        );
-        setTableData(tableRes.data.data);
-        localStorage.setItem("tableId", tableRes.data.data.table._id);
-        const restaurantId = tableRes.data.data.restaurant._id;
+        const tableRes = await axios.get(`${API_URL}/tables/verify/${qrToken}`);
+        const data = tableRes.data.data;
+        setTableData(data);
+        localStorage.setItem("tableId", data.table._id);
+        localStorage.setItem("qrToken", qrToken);
+
         const catRes = await axios.get(
-          `${API_URL}/categories/public/${restaurantId}`,
+          `${API_URL}/categories/public/${data.restaurant._id}`,
         );
         setCategories(catRes.data.data);
-        setSelectCategory(catRes.data.data[0]?._id.toString());
       } catch (err) {
-        setError(err.message);
+        setError(getErrorMessage(err));
       } finally {
         setLoading(false);
       }
@@ -42,95 +66,123 @@ function Menu() {
     fetchTable();
   }, [qrToken]);
 
+  const restaurantId = tableData?.restaurant?._id;
+
   useEffect(() => {
-    if (!selectCategory || !tableData) return;
-    const fetchMenuItems = async () => {
+    if (!restaurantId) return;
+    const fetchItems = async () => {
+      setItemsLoading(true);
       try {
-        const restaurantId = tableData.restaurant._id;
-        const menuRes = await axios.get(
-          `${API_URL}/menu-items/public/${restaurantId}?categoryId=${selectCategory}`,
+        const query =
+          selectCategory === "all" ? "" : `?categoryId=${selectCategory}`;
+        const res = await axios.get(
+          `${API_URL}/menu-items/public/${restaurantId}${query}`,
         );
-        setMenuItems(menuRes.data.data);
+        setMenuItems(res.data.data);
       } catch (err) {
-        setError(err.response?.data?.message || err.message);
+        toast.error(getErrorMessage(err));
+      } finally {
+        setItemsLoading(false);
       }
     };
-    fetchMenuItems();
-  }, [selectCategory, tableData]);
+    fetchItems();
+  }, [restaurantId, selectCategory, toast]);
 
   const addToCart = (item) => {
-    setCartItems((prevItems) => {
-      const existingItem = prevItems.find(
-        (cartItem) => cartItem._id === item._id,
-      );
-      let updated;
-      if (existingItem) {
-        updated = prevItems.map((cartItem) =>
-          cartItem._id === item._id
-            ? { ...cartItem, quantity: cartItem.quantity + 1 }
-            : cartItem,
-        );
-      } else {
-        updated = [...prevItems, { ...item, quantity: 1 }];
-      }
-      localStorage.setItem("cart", JSON.stringify(updated));
-      return updated;
-    });
+    const existing = cartItems.find((c) => c._id === item._id);
+    if (existing && existing.quantity >= 20) {
+      toast.info("Maximum 20 of one dish per order");
+      return;
+    }
+    const next = existing
+      ? cartItems.map((c) =>
+          c._id === item._id ? { ...c, quantity: c.quantity + 1 } : c,
+        )
+      : [...cartItems, { ...item, quantity: 1 }];
+    setCartItems(next);
+    localStorage.setItem("cart", JSON.stringify(next));
   };
 
-  const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
-
-  const filteredItem = menuItems.filter((item) =>
-    item.name.toLowerCase().includes(search.toLowerCase()),
+  const cartCount = cartItems.reduce((t, i) => t + i.quantity, 0);
+  const cartTotal = cartItems.reduce(
+    (t, i) => t + Number(i.price) * i.quantity,
+    0,
   );
 
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>{error}</div>;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return menuItems;
+    return menuItems.filter(
+      (i) =>
+        i.name.toLowerCase().includes(q) ||
+        (i.description || "").toLowerCase().includes(q),
+    );
+  }, [menuItems, search]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg text-muted">
+        Loading menu...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-bg p-4 pt-16">
+        <EmptyState
+          icon={<QrCode size={28} />}
+          title="We couldn't open this table"
+          message="Scan the QR code on your table again, or ask the staff for help."
+        />
+      </div>
+    );
+  }
+
+  const chips = [{ _id: "all", name: "All" }, ...categories];
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#1A1A2E" }}>
-      <div className="mx-auto min-h-screen w-full max-w-md pb-24 text-white">
-        <header
-          className="sticky top-0 z-10 border-b border-white/10 px-4 py-4 backdrop-blur"
-          style={{ backgroundColor: "#1A1A2E" }}
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
-                QR Food Order
-              </p>
-              <h1 className="mt-1 text-2xl font-bold leading-tight">
-                {tableData.restaurant.name}
-              </h1>
-            </div>
-
-            <div
-              className="rounded-2xl border border-white/10 px-3 py-2 text-center"
-              style={{ backgroundColor: "#16213E" }}
-            >
-              <p className="text-[10px] font-semibold uppercase text-white/50">
-                Table
-              </p>
-              <p className="text-lg font-bold" style={{ color: "#FF6B35" }}>
-                {tableData.table.tableNumber}
-              </p>
-            </div>
+    <div className="min-h-screen bg-bg font-sans text-ink">
+      <div className="mx-auto w-full max-w-md px-4 pb-28 pt-6">
+        <header className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-extrabold">
+              {tableData.restaurant.name}
+            </h1>
+            <p className="text-sm text-muted">Welcome to your table</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1 rounded-full bg-accent/10 px-3 py-2 text-sm font-bold text-accent">
+            <Hash size={14} />
+            Table {tableData.table.tableNumber}
           </div>
         </header>
 
-        <div className="flex gap-2 overflow-x-auto px-4 py-4">
-          {categories.map((cat) => {
-            const isActive = selectCategory === cat._id.toString();
+        <div className="relative mt-5">
+          <Search
+            size={18}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search dishes..."
+            className="w-full rounded-full bg-card py-3 pl-11 pr-4 text-sm shadow-sm outline-none ring-1 ring-line focus:ring-brand"
+          />
+        </div>
 
+        <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          {chips.map((cat) => {
+            const active = selectCategory === cat._id;
             return (
               <button
                 key={cat._id}
-                onClick={() => setSelectCategory(cat._id.toString())}
-                className="shrink-0 rounded-full border px-4 py-2 text-sm font-semibold text-white"
-                style={{
-                  backgroundColor: isActive ? "#FF6B35" : "#16213E",
-                  borderColor: isActive ? "#FF6B35" : "rgba(255,255,255,0.12)",
-                }}
+                onClick={() => setSelectCategory(cat._id)}
+                className={`shrink-0 rounded-full px-5 py-2 text-sm font-semibold ring-1 ${
+                  active
+                    ? "bg-brand text-white ring-brand"
+                    : "bg-card text-ink ring-line"
+                }`}
               >
                 {cat.name}
               </button>
@@ -138,86 +190,85 @@ function Menu() {
           })}
         </div>
 
-        <div className="px-4 pb-2">
-          <input
-            type="text"
-            placeholder="Search dishes...."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-full px-4  py-2 text-sm text-white outline-none border border-white/10"
-            style={{ backgroundColor: "#16213E" }}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 px-4">
-          {filteredItem.map((item) => (
-            <div
-              key={item._id}
-              className="overflow-hidden rounded-2xl border border-white/10 p-3 shadow-lg"
-              style={{ backgroundColor: "#16213E" }}
-            >
-              <div className="relative h-32 overflow-hidden rounded-xl bg-black/10">
-                <span className="absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-md border border-white/20 bg-black/50">
-                  {item.isVeg ? (
-                    <Leaf size={12} className="text-green-400" />
+        <div className="mt-5 space-y-3">
+          {itemsLoading && menuItems.length === 0 ? (
+            <p className="py-10 text-center text-muted">Loading dishes...</p>
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={<UtensilsCrossed size={28} />}
+              title="No dishes found"
+              message={
+                search
+                  ? "Try a different search."
+                  : "Nothing is available in this category right now."
+              }
+            />
+          ) : (
+            filtered.map((item) => (
+              <div
+                key={item._id}
+                className="flex gap-4 rounded-card bg-card p-3 shadow-sm ring-1 ring-line"
+              >
+                <div className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-bg">
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
-                    <Drumstick size={12} className="text-red-400" />
+                    <div className="flex h-full w-full items-center justify-center text-muted">
+                      <UtensilsCrossed size={28} />
+                    </div>
                   )}
-                </span>
+                </div>
 
-                {item.image ? (
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center px-3 text-center text-xs text-gray-400">
-                    No image available
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex items-center gap-2">
+                    <VegMark isVeg={item.isVeg} />
+                    <h3 className="truncate font-bold">{item.name}</h3>
                   </div>
-                )}
+                  <p className="mt-1 line-clamp-2 text-sm text-muted">
+                    {item.description || "Freshly made for you"}
+                  </p>
+                  <div className="mt-auto flex items-center justify-between pt-2">
+                    <span className="text-lg font-extrabold">₹{item.price}</span>
+                    <button
+                      onClick={() => addToCart(item)}
+                      aria-label={`Add ${item.name} to cart`}
+                      className="flex items-center gap-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white active:scale-95"
+                    >
+                      <Plus size={16} />
+                      Add
+                    </button>
+                  </div>
+                </div>
               </div>
-
-              <h3 className="mt-3 line-clamp-1 text-sm font-bold">
-                {item.name}
-              </h3>
-
-              <p className="mt-1 line-clamp-2 min-h-8 text-xs text-gray-400">
-                {item.description || "No Description"}
-              </p>
-
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <p className="font-bold" style={{ color: "#FF6B35" }}>
-                  {"\u20B9"}
-                  {item.price}
-                </p>
-
-                <button
-                  onClick={() => addToCart(item)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-xl font-semibold text-white"
-                  style={{ backgroundColor: "#FF6B35" }}
-                  aria-label={`Add ${item.name} to cart`}
-                >
-                  <ShoppingCart size={18} />
-                </button>
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
+      </div>
 
-        {cartCount > 0 && (
+      {cartCount > 0 && (
+        <div className="fixed inset-x-0 bottom-4 z-20 px-4">
           <button
             onClick={() => navigate("/cart")}
-            className="fixed bottom-5 left-1/2 z-20 flex w-[calc(100%-32px)] max-w-sm -translate-x-1/2 items-center justify-between rounded-full px-5 py-3 font-bold text-white shadow-2xl"
-            style={{ backgroundColor: "#FF6B35" }}
+            className="mx-auto flex w-full max-w-md items-center justify-between rounded-full bg-brand px-5 py-4 text-white shadow-2xl"
           >
-            <span>
-              {cartCount} item{cartCount > 1 ? "s" : ""}
+            <span className="flex items-center gap-3 font-semibold">
+              <span className="relative">
+                <ShoppingBag size={22} />
+                <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold">
+                  {cartCount}
+                </span>
+              </span>
+              View cart
             </span>
-            <span>View cart</span>
+            <span className="font-bold">₹{cartTotal}</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

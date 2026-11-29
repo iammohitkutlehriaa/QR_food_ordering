@@ -6,9 +6,11 @@ import Menu from "./pages/customer/Menu.jsx";
 import Cart from "./pages/customer/Cart.jsx";
 import OrderTracking from "./pages/customer/OrderTracking.jsx";
 import KitchenDashBoard from "./pages/kitchen/KitchenDashBoard.jsx";
+import { ToastProvider } from "./components/ToastProvider.jsx";
 
 function App() {
   return (
+    <ToastProvider>
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<h1 className="text-black"> Home</h1>} />
@@ -34,6 +36,7 @@ function App() {
         />
       </Routes>
     </BrowserRouter>
+    </ToastProvider>
   );
 }
 
