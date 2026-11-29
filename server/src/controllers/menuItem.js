@@ -5,7 +5,7 @@ import apiResponse from "../utils/apiResponse.js";
 import uploadToCloudinary from "../utils/uploadToCloudinary.js";
 import Category from "../models/category.js";
 
-// create
+
 const createMenuItem = async (req, res, next) => {
   try {
     const { name, description, price, categoryId, isVeg, tags, sortOrder } =
@@ -18,12 +18,12 @@ const createMenuItem = async (req, res, next) => {
       throw new apiError(404, "Restaurant  is not found");
     }
 
-    // NAYA: price check
+
     if (Number.isNaN(Number(price)) || Number(price) < 0) {
       throw new apiError(400, "Price must be a valid number");
     }
 
-    // NAYA: category isi restaurant ki hai ya nahi
+  
     const category = await Category.findOne({
       _id: categoryId,
       restaurantId: restaurant._id,
@@ -32,7 +32,6 @@ const createMenuItem = async (req, res, next) => {
       throw new apiError(404, "Category is not found");
     }
 
-    // image upload (folder ka naam "menu-items", bina space ke)
     let imageUrl = "";
     if (req.file) {
       const result = await uploadToCloudinary(req.file.buffer, "menu-items");
@@ -60,7 +59,7 @@ const createMenuItem = async (req, res, next) => {
   }
 };
 
-// get all menu - items
+
 const getMenuItem = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findOne({ owner: req.user._id });
@@ -89,31 +88,26 @@ const getMenuItem = async (req, res, next) => {
   }
 };
 
-const getPublicMenuItem = async(req, res, next) => {
+const getPublicMenuItem = async (req, res, next) => {
   try {
-    const {restaurantId } = req.params;
-    if(!restaurantId) {
-      throw new apiError(400, "restaurant id is required")
+    const { restaurantId } = req.params;
+    if (!restaurantId) {
+      throw new apiError(400, "restaurant id is required");
     }
-    const { categoryId } = req.query;
-    
-    if(!categoryId) {
-      throw new apiError(400, "Category id is required")
-    }
-    const filter = {
-      restaurantId,
-      categoryId,
-      isAvailable: true
-    };
-     const menuItems = await MenuItem.find(filter).sort({sortOrder: 1 , createdAt: 1});
-    return res.status(200).json(
-      new apiResponse(200, menuItems , "Menu items fetched sucessfully...")
-    )
+    const filter = { restaurantId, isAvailable: true };
+    if (req.query.categoryId) filter.categoryId = req.query.categoryId;
+
+    const menuItems = await MenuItem.find(filter).sort({
+      sortOrder: 1,
+      createdAt: 1,
+    });
+    return res
+      .status(200)
+      .json(new apiResponse(200, menuItems, "Menu items fetched sucessfully..."));
+  } catch (err) {
+    next(err);
   }
-  catch(err) {
-    next(err)
-  }
-}
+};
 
 // update menuItems;
 const updateMenuItem = async (req, res, next) => {
