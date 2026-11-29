@@ -1,13 +1,16 @@
-import { useState } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { API_URL } from "../../utils/config.js";
+
+const makeKey = () =>
+  `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
 function Cart() {
   const [customerName, setCustomerName] = useState("");
   const tableId = localStorage.getItem("tableId");
   const navigate = useNavigate();
+  const keyRef = useRef(makeKey());
   const [cartItems, setCartItems] = useState(
     JSON.parse(localStorage.getItem("cart") || "[]"),
   );
@@ -19,6 +22,7 @@ function Cart() {
   );
 
   const updateQuantity = (id, change) => {
+    keyRef.current = makeKey();
     const makeKey = () =>
       `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
     const keyRef = useRef(makeKey());

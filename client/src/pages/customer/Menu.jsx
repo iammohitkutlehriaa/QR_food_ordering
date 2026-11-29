@@ -1,7 +1,7 @@
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import axios from "axios";
-import { ShoppingCart, Leaf, Drumstick, Plus, Trash2 } from "lucide-react";
+import { ShoppingCart, Leaf, Drumstick } from "lucide-react";
 import { API_URL } from "../../utils/config.js";
 
 function Menu() {

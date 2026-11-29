@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
 import { createSocket } from "../../utils/socket.js";
 import { API_URL } from "../../utils/config.js";
 
@@ -11,31 +10,42 @@ const NEXT_STATUS = {
   ready: "served",
 };
 
+
 function KitchenDashBoard() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const navigate = useNavigate();
 
   const token = localStorage.getItem("token");
 
-  const fetchOrders = async () => {
-    try {
-      const res = await axios.get(`${API_URL}/orders/kitchen`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setOrders(res.data.data);
-    } catch (err) {
-      if( err.response?.status === 401) {
-          localStorage.removeItem("token");
-          navigate("/login");
-          return;
-      }
-      setError(err.response?.data?.message || err.message);
-    } finally {
-      setLoading(false);
-    }
+
+const fetchOrders = useCallback(async () => {
+  try {
+    const res = await axios.get(`${API_URL}/orders/kitchen`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    setOrders(res.data.data);
+  } catch (err) {
+    setError(err.response?.data?.message || err.message);
+  } finally {
+    setLoading(false);
+  }
+}, [token]);
+
+useEffect(() => {
+  fetchOrders();
+  const interval = setInterval(fetchOrders, 30000);
+
+  const socket = createSocket(token);
+  socket.on("connect", fetchOrders);
+  socket.on("order:new", fetchOrders);
+  socket.on("order:updated", fetchOrders);
+
+  return () => {
+    clearInterval(interval);
+    socket.disconnect();
   };
+}, [fetchOrders, token]);
 
   const advanceStatus = async (id, currentStatus) => {
     try {
