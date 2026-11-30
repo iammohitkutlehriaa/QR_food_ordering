@@ -76,6 +76,7 @@ function Cart() {
         idempotencyKey: keyRef.current,
       });
       localStorage.removeItem("cart");
+      localStorage.setItem("lastOrderId", res.data.data._id);
       navigate(`/order/${res.data.data._id}`, { replace: true });
     } catch (err) {
       toast.error(getErrorMessage(err));

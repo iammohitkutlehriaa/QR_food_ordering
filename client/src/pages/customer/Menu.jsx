@@ -134,6 +134,8 @@ function Menu() {
           icon={<QrCode size={28} />}
           title="We couldn't open this table"
           message="Scan the QR code on your table again, or ask the staff for help."
+          actionLabel="Go home"
+          onAction={() => navigate("/")}   
         />
       </div>
     );

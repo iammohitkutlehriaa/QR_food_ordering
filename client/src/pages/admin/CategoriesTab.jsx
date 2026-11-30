@@ -1,33 +1,47 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Tags } from "lucide-react";
 import api from "../../utils/api.js";
-
+import EmptyState from "../../components/EmptyState.jsx";
+import { useToast } from "../../components/ToastProvider.jsx";
+import { getErrorMessage } from "../../utils/errors.js";
+import {
+  cardCls,
+  dangerBtn,
+  fileCls,
+  ghostBtn,
+  inputCls,
+  labelCls,
+  primaryBtn,
+} from "../../utils/ui.js";
 
 function CategoriesTab() {
-const [categories, setCategories] = useState([]);
-const [loading, setLoading] = useState(true);
-const [error, setError] = useState("");
-const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-const [name, setName] = useState("");
-const [description, setDescription] = useState("");
-const [image, setImage] = useState(null);
-const [editingId, setEditingId] = useState(null);
-const [fileKey, setFileKey] = useState(0);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [image, setImage] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [fileKey, setFileKey] = useState(0);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const res = await api.get("/categories");
       setCategories(res.data.data);
       setError("");
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
   useEffect(() => {
     fetchCategories();
-  }, []);
+  }, [fetchCategories]);
 
   const resetForm = () => {
     setName("");
@@ -36,11 +50,11 @@ const [fileKey, setFileKey] = useState(0);
     setEditingId(null);
     setFileKey((k) => k + 1);
   };
-  
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) {
-      alert("Category is required");
+      toast.error("Category name is required");
       return;
     }
     const formData = new FormData();
@@ -52,13 +66,15 @@ const [fileKey, setFileKey] = useState(0);
     try {
       if (editingId) {
         await api.put(`/categories/${editingId}`, formData);
+        toast.success("Category updated");
       } else {
         await api.post("/categories", formData);
+        toast.success("Category added");
       }
       resetForm();
       await fetchCategories();
     } catch (err) {
-      alert(err.response?.data?.message || err.message);
+      toast.error(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -69,15 +85,16 @@ const [fileKey, setFileKey] = useState(0);
     setName(cat.name);
     setDescription(cat.description || "");
     setImage(null);
-    setFileKey((K) => K + 1);
+    setFileKey((k) => k + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
   const toggleActive = async (cat) => {
     try {
       await api.put(`/categories/${cat._id}`, { isActive: !cat.isActive });
       fetchCategories();
     } catch (err) {
-      alert(err.response?.data?.message || err.message);
+      toast.error(getErrorMessage(err));
     }
   };
 
@@ -85,61 +102,68 @@ const [fileKey, setFileKey] = useState(0);
     if (!window.confirm(`Delete "${cat.name}"?`)) return;
     try {
       await api.delete(`/categories/${cat._id}`);
+      toast.success("Category deleted");
       fetchCategories();
     } catch (err) {
-      alert(err.response?.data?.message || err.message);
+      toast.error(getErrorMessage(err));
     }
   };
-  if (loading) return <p className="text-gray-400">Loading...</p>;
-  if (error) return <p className="text-red-400">{error}</p>;
+
+  if (loading) return <p className="text-muted">Loading categories...</p>;
+  if (error && categories.length === 0) {
+    return (
+      <EmptyState
+        icon={<Tags size={28} />}
+        title="We couldn't load the categories"
+        message={error}
+        actionLabel="Try again"
+        onAction={fetchCategories}
+      />
+    );
+  }
 
   return (
-    <div>
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-lg p-4 mb-6 spacy-y-3 max-w-md"
-        style={{ backgroundColor: "#16213E" }}
-      >
-        <h2 className="font-bold">{editingId ? "Edit" : "Add category"}</h2>
-
-        <input
-          type="text"
-          placeholder="category name (eg : starters) "
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="w-full p-2 rounded bg-gray-800 text-white outline-none"
-        />
-
-        <input
-          type="text"
-          placeholder="Description (optional)"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full p-2 rounded bg-gray-800 text-white outline-none"
-        />
-
-        <input
-          key={fileKey}
-          type="file"
-          accept="image/*"
-          onChange={(e) => setImage(e.target.files[0] || null)}
-          className="w-full text-sm text-gray-300"
-        />
-
+    <div className="grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
+      <form onSubmit={handleSubmit} className={`${cardCls} space-y-3 lg:sticky lg:top-40`}>
+        <h2 className="text-lg font-extrabold">
+          {editingId ? "Edit category" : "Add category"}
+        </h2>
+        <div>
+          <label className={labelCls}>Name</label>
+          <input
+            type="text"
+            placeholder="e.g. Starters"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Description</label>
+          <input
+            type="text"
+            placeholder="Optional"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Photo</label>
+          <input
+            key={fileKey}
+            type="file"
+            accept="image/*"
+            onChange={(e) => setImage(e.target.files[0] || null)}
+            className={fileCls}
+          />
+        </div>
         <div className="flex gap-2">
-          <button
-            type="submit"
-            disabled={busy}
-            className="px-4 py-2 rounded font-semibold disabled:opacity-60"
-            style={{ backgroundColor: "#FF6B35" }}
-          >
-            {busy ? "please wait..." : editingId ? "update" : "Add category"}
+          <button type="submit" disabled={busy} className={primaryBtn}>
+            {busy ? "Please wait..." : editingId ? "Update" : "Add category"}
           </button>
           {editingId && (
-            <button
-              type="{resetform}"
-              className="px-4 py-2 rounded border border-white/20"
-            >
+            <button type="button" onClick={resetForm} className={ghostBtn}>
               Cancel
             </button>
           )}
@@ -147,59 +171,47 @@ const [fileKey, setFileKey] = useState(0);
       </form>
 
       {categories.length === 0 ? (
-        <p className="text-gray-400">
-          No categories yet. Add your first one above.
-        </p>
+        <EmptyState
+          icon={<Tags size={28} />}
+          title="No categories yet"
+          message="Create categories first, then add dishes to them."
+        />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {categories.map((cat) => (
-            <div
-              key={cat._id}
-              className="rounded-lg p-4"
-              style={{ backgroundColor: " #16213E" }}
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold">{cat.name}</h3>
-                <span
-                  className="text-xs px-2 py-1 rounded"
-                  style={{
-                    backgroundColor: cat.isActive ? "#16A34A" : "#6B7280",
-                  }}
-                >
-                  {cat.isActive ? "Active" : "Inactive"}
-                </span>
-              </div>
+            <div key={cat._id} className={cardCls}>
               {cat.image ? (
                 <img
                   src={cat.image}
                   alt={cat.name}
-                  className="mt-3 h-28 w-full object cover rounded"
+                  className="h-28 w-full rounded-2xl object-cover"
                 />
               ) : (
-                <div className="mt-3 h-28 flex items-center justify-center rounded bg-black/20 text-xs text-gray-400">
-                  No image
+                <div className="flex h-28 w-full items-center justify-center rounded-2xl bg-bg text-xs text-muted">
+                  No photo
                 </div>
               )}
-              <p className="mt-2 text-sm text-gray-400">
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <h3 className="truncate font-bold">{cat.name}</h3>
+                <span
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                    cat.isActive ? "bg-ok/10 text-ok" : "bg-bg text-muted ring-1 ring-line"
+                  }`}
+                >
+                  {cat.isActive ? "Visible" : "Hidden"}
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-2 min-h-10 text-sm text-muted">
                 {cat.description || "No description"}
               </p>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                <button
-                  onClick={() => startEdit(cat)}
-                  className="py-2 rounded border border-white/20"
-                >
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <button onClick={() => startEdit(cat)} className={ghostBtn}>
                   Edit
                 </button>
-                <button
-                  onClick={() => toggleActive(cat)}
-                  className="py-2 rounded border border-white/20"
-                >
-                  {cat.isActive ? "Hide" : "show"}
+                <button onClick={() => toggleActive(cat)} className={ghostBtn}>
+                  {cat.isActive ? "Hide" : "Show"}
                 </button>
-                <button
-                  onClick={() => remove(cat)}
-                  className="py-2 rounded border border-red-400 text-red-400"
-                >
+                <button onClick={() => remove(cat)} className={dangerBtn}>
                   Delete
                 </button>
               </div>
@@ -210,6 +222,5 @@ const [fileKey, setFileKey] = useState(0);
     </div>
   );
 }
-
 
 export default CategoriesTab;
