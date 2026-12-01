@@ -7,11 +7,11 @@ import {
   Plus,
   QrCode,
   ShoppingBag,
-  UtensilsCrossed,
 } from "lucide-react";
 import { API_URL } from "../../utils/config.js";
 import EmptyState from "../../components/EmptyState.jsx";
 import VegMark from "../../components/VegMark.jsx";
+import DishImage from "../../components/DishImage.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import { getErrorMessage } from "../../utils/errors.js";
 
@@ -133,19 +133,12 @@ function Cart() {
               key={item._id}
               className="flex items-center gap-3 rounded-card bg-card p-3 shadow-sm ring-1 ring-line"
             >
-              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-bg">
-                {item.image ? (
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-muted">
-                    <UtensilsCrossed size={22} />
-                  </div>
-                )}
-              </div>
+              <DishImage
+                src={item.image}
+                name={item.name}
+                width={200}
+                className="h-20 w-20 shrink-0 rounded-2xl"
+              />
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">

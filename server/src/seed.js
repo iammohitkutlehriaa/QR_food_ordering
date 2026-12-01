@@ -162,13 +162,49 @@ const restaurantSlug = (name) => name.toLowerCase().trim().replace(/\s+/g, "-");
 
 const IMAGE_DIR = path.join(process.cwd(), "seed-images");
 
-// seed-images/<dish-slug>.jpg|jpeg|png|webp hai to Cloudinary pe upload karta hai
+
+
+const URL_FILE = path.join(process.cwd(), "seed-image-urls.json");
+
+const loadUrlMap = () => {
+  try {
+    return JSON.parse(fs.readFileSync(URL_FILE, "utf8"));
+  } catch {
+    return {};
+  }
+};
+
+const downloadImage = async (url) => {
+  const res = await fetch(url, { redirect: "follow" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const type = res.headers.get("content-type") || "";
+  if (!type.startsWith("image/")) throw new Error(`not an image (${type})`);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > 10 * 1024 * 1024) throw new Error("image is over 10 MB");
+  return buffer;
+};
+
 const uploadDishImage = async (dishName) => {
+  const slug = slugify(dishName);
+
+  // 1) seed-images/ folder mein file ho to wahi
   for (const ext of ["jpg", "jpeg", "png", "webp"]) {
-    const file = path.join(IMAGE_DIR, `${slugify(dishName)}.${ext}`);
+    const file = path.join(IMAGE_DIR, `${slug}.${ext}`);
     if (fs.existsSync(file)) {
       const result = await uploadToCloudinary(fs.readFileSync(file), "menu-items");
       return result.secure_url;
+    }
+  }
+
+  // 2) seed-image-urls.json mein link ho to link se
+  const url = loadUrlMap()[slug];
+  if (url) {
+    try {
+      const buffer = await downloadImage(url);
+      const result = await uploadToCloudinary(buffer, "menu-items");
+      return result.secure_url;
+    } catch (err) {
+      console.warn(`image failed for ${dishName}: ${err.message}`);
     }
   }
   return "";
@@ -259,7 +295,82 @@ const seedRestaurant = async (def) => {
   );
 };
 
+const listImages = () => {
+  for (const def of RESTAURANTS) {
+    console.log(`\n${def.name}`);
+    for (const block of def.menu) {
+      for (const [name] of block.items) {
+        console.log(`  ${slugify(name)}`);
+      }
+    }
+  }
+};
+
+const writeUrlTemplate = () => {
+  if (fs.existsSync(URL_FILE)) {
+    console.log("seed-image-urls.json already exists, not overwriting");
+    return;
+  }
+  const template = {};
+  for (const def of RESTAURANTS) {
+    for (const block of def.menu) {
+      for (const [name] of block.items) {
+        template[slugify(name)] = "";
+      }
+    }
+  }
+  fs.writeFileSync(URL_FILE, JSON.stringify(template, null, 2));
+  console.log(
+    "Created seed-image-urls.json. Paste image links into it, then run: node src/seed.js --images",
+  );
+};
+
+const attachImages = async (def) => {
+  const restaurant = await Restaurant.findOne({ slug: restaurantSlug(def.name) });
+  if (!restaurant) {
+    console.log(`not found: ${def.name}`);
+    return;
+  }
+  let updated = 0;
+  for (const block of def.menu) {
+    for (const [name] of block.items) {
+      const item = await MenuItem.findOne({ restaurantId: restaurant._id, name });
+      if (!item || item.image) continue;
+      const url = await uploadDishImage(name);
+      if (url) {
+        item.image = url;
+        await item.save();
+        updated++;
+      }
+    }
+  }
+  console.log(`images: ${def.name} +${updated}`);
+};
+
 const run = async () => {
+  if (process.argv.includes("--list-images")) {
+    listImages();
+    return;
+  }
+  if (process.argv.includes("--url-template")) {
+    writeUrlTemplate();
+    return;
+  }
+
+  if (process.argv.includes("--images")) {
+    if (fs.existsSync(URL_FILE)) {
+      try {
+        JSON.parse(fs.readFileSync(URL_FILE, "utf8"));
+      } catch (e) {
+        throw new Error(`seed-image-urls.json is not valid JSON: ${e.message}`);
+      }
+    }
+    await connectDB();
+    for (const def of RESTAURANTS) await attachImages(def);
+    await mongoose.disconnect();
+    return;
+  }
+
   if (!CLIENT_URL) {
     throw new Error("Set CLIENT_URL first, QR codes need it");
   }

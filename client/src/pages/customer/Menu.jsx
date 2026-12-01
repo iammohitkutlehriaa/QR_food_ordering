@@ -12,6 +12,7 @@ import {
 import { API_URL } from "../../utils/config.js";
 import EmptyState from "../../components/EmptyState.jsx";
 import VegMark from "../../components/VegMark.jsx";
+import DishImage from "../../components/DishImage.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import { getErrorMessage } from "../../utils/errors.js";
 
@@ -135,7 +136,7 @@ function Menu() {
           title="We couldn't open this table"
           message="Scan the QR code on your table again, or ask the staff for help."
           actionLabel="Go home"
-          onAction={() => navigate("/")}   
+          onAction={() => navigate("/")}
         />
       </div>
     );
@@ -211,20 +212,12 @@ function Menu() {
                 key={item._id}
                 className="flex gap-4 rounded-card bg-card p-3 shadow-sm ring-1 ring-line"
               >
-                <div className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl bg-bg">
-                  {item.image ? (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-muted">
-                      <UtensilsCrossed size={28} />
-                    </div>
-                  )}
-                </div>
+                <DishImage
+                  src={item.image}
+                  name={item.name}
+                  width={300}
+                  className="h-28 w-28 shrink-0 rounded-2xl"
+                />
 
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-center gap-2">
@@ -235,7 +228,9 @@ function Menu() {
                     {item.description || "Freshly made for you"}
                   </p>
                   <div className="mt-auto flex items-center justify-between pt-2">
-                    <span className="text-lg font-extrabold">₹{item.price}</span>
+                    <span className="text-lg font-extrabold">
+                      ₹{item.price}
+                    </span>
                     <button
                       onClick={() => addToCart(item)}
                       aria-label={`Add ${item.name} to cart`}

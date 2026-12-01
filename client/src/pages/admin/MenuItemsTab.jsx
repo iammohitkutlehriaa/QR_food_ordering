@@ -3,6 +3,7 @@ import { UtensilsCrossed } from "lucide-react";
 import api from "../../utils/api.js";
 import EmptyState from "../../components/EmptyState.jsx";
 import VegMark from "../../components/VegMark.jsx";
+import DishImage from "../../components/DishImage.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import { getErrorMessage } from "../../utils/errors.js";
 import {
@@ -142,7 +143,8 @@ function MenuItemsTab() {
   const visibleItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      const inCategory = catFilter === "all" || item.categoryId?._id === catFilter;
+      const inCategory =
+        catFilter === "all" || item.categoryId?._id === catFilter;
       const matches = !q || item.name.toLowerCase().includes(q);
       return inCategory && matches;
     });
@@ -312,17 +314,12 @@ function MenuItemsTab() {
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visibleItems.map((item) => (
                 <div key={item._id} className={cardCls}>
-                  {item.image ? (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="h-32 w-full rounded-2xl object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-32 w-full items-center justify-center rounded-2xl bg-bg text-muted">
-                      <UtensilsCrossed size={26} />
-                    </div>
-                  )}
+                  <DishImage
+                    src={item.image}
+                    name={item.name}
+                    width={600}
+                    className="h-32 w-full rounded-2xl"
+                  />
                   <div className="mt-3 flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <VegMark isVeg={item.isVeg} />
@@ -340,10 +337,16 @@ function MenuItemsTab() {
                     {item.description || "No description"}
                   </p>
                   <div className="mt-3 grid grid-cols-3 gap-2">
-                    <button onClick={() => startEdit(item)} className={ghostBtn}>
+                    <button
+                      onClick={() => startEdit(item)}
+                      className={ghostBtn}
+                    >
                       Edit
                     </button>
-                    <button onClick={() => toggleAvailable(item)} className={ghostBtn}>
+                    <button
+                      onClick={() => toggleAvailable(item)}
+                      className={ghostBtn}
+                    >
                       {item.isAvailable ? "Hide" : "Show"}
                     </button>
                     <button onClick={() => remove(item)} className={dangerBtn}>
