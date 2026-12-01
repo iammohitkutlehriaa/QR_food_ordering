@@ -1,13 +1,14 @@
 import { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { ArrowLeft } from "lucide-react";
 import { API_URL } from "../../utils/config.js";
 import { getErrorMessage } from "../../utils/errors.js";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import PasswordInput from "../../components/PasswordInput.jsx";
 
 function Login() {
-const [email, setEmail] = useState("");
-const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -39,10 +40,16 @@ const [password, setPassword] = useState("");
       setLoading(false);
     }
   };
-const savedRole = localStorage.getItem("role");
-if (localStorage.getItem("token") && (savedRole === "admin" || savedRole === "kitchen")) {
-  return <Navigate to={savedRole === "kitchen" ? "/kitchen" : "/admin"} replace />;
-}
+
+  const savedRole = localStorage.getItem("role");
+  if (
+    localStorage.getItem("token") &&
+    (savedRole === "admin" || savedRole === "kitchen")
+  ) {
+    return (
+      <Navigate to={savedRole === "kitchen" ? "/kitchen" : "/admin"} replace />
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-4 font-sans text-ink">
@@ -74,13 +81,9 @@ if (localStorage.getItem("token") && (savedRole === "admin" || savedRole === "ki
             onChange={(e) => setEmail(e.target.value)}
             className="w-full rounded-2xl bg-bg px-4 py-3 text-sm outline-none ring-1 ring-line focus:ring-brand"
           />
-          <input
-            type="password"
-            autoComplete="current-password"
-            placeholder="Password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-2xl bg-bg px-4 py-3 text-sm outline-none ring-1 ring-line focus:ring-brand"
           />
 
           {error && <p className="text-sm font-medium text-bad">{error}</p>}
