@@ -166,7 +166,7 @@ function OrderTracking() {
                 <li key={s.key} className="relative flex gap-4 pb-6 last:pb-0">
                   {i < STATUSES.length - 1 && (
                     <span
-                      className={`absolute bottom-0 left-[19px] top-10 w-0.5 ${
+                      className={`absolute bottom-0 left-4.75 top-10 w-0.5 ${
                         i < currentIndex ? "bg-brand" : "bg-line"
                       }`}
                     />
